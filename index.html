@@ -1106,7 +1106,8 @@ $("reviewForm").addEventListener("submit",async event=>{
 $("reviewStart").value = localDateString();
 $("reviewEnd").value = localDateString();
 loadPlans();
-\n// JSON 백업 및 복원
+
+// JSON 백업 및 복원
 const BACKUP_FORMAT = "plan-do-see-diary";
 const BACKUP_VERSION = 1;
 const BACKUP_TABLES = ["plans","tasks","execution_logs","reviews"];
