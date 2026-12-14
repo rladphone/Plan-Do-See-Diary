@@ -5,7 +5,99 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Plan-Do-See Diary</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+// JSON 백업 및 복원
+const BACKUP_FORMAT = "plan-do-see-diary";
+const BACKUP_VERSION = 1;
+const BACKUP_TABLES = ["plans","tasks","execution_logs","reviews"];
+
+function showBackupMessage(message,error=false) {
+  $("backupMessage").textContent = message;
+  $("backupMessage").style.color = error ? "#bd4d48" : "#405c96";
+}
+
+async function exportJsonBackup() {
+  const button = $("exportJsonButton");
+  button.disabled = true;
+  showBackupMessage("데이터를 수집하고 있습니다...");
+  try {
+    const backup = {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      exported_at: new Date().toISOString(),
+      tables: {}
+    };
+    for (const table of BACKUP_TABLES) {
+      const {data,error} = await client.from(table).select("*").range(0,9999);
+      if (error) throw new Error(table+" 데이터 조회 실패: "+error.message);
+      backup.tables[table] = data || [];
+    }
+    const blob = new Blob([JSON.stringify(backup,null,2)],{type:"application/json;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "plan-do-see-backup-"+localDateString()+".json";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const total = BACKUP_TABLES.reduce((sum,table)=>sum+backup.tables[table].length,0);
+    showBackupMessage("백업 파일 다운로드를 요청했습니다. 총 "+total+"개 레코드가 포함되었습니다.");
+  } catch(error) {
+    showBackupMessage("내보내기 실패: "+error.message,true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function validateBackup(data) {
+  if (!data || typeof data!=="object" || Array.isArray(data)) throw new Error("JSON 최상위 값은 객체여야 합니다.");
+  if (data.format!==BACKUP_FORMAT || data.version!==BACKUP_VERSION) throw new Error("지원하지 않는 백업 형식 또는 버전입니다.");
+  if (!data.tables || typeof data.tables!=="object" || Array.isArray(data.tables)) throw new Error("tables 항목이 없습니다.");
+  for (const table of BACKUP_TABLES) {
+    if (!Array.isArray(data.tables[table])) throw new Error(table+" 데이터가 배열 형식이 아닙니다.");
+    for (const row of data.tables[table]) {
+      if (!row || typeof row!=="object" || Array.isArray(row) || typeof row.id!=="string") {
+        throw new Error(table+" 데이터에 올바른 ID가 없는 항목이 있습니다.");
+      }
+    }
+  }
+}
+
+async function importJsonBackup() {
+  const file = $("importJsonFile").files[0];
+  if (!file) return showBackupMessage("먼저 JSON 백업 파일을 선택하세요.",true);
+  if (file.size>10*1024*1024) return showBackupMessage("파일은 10MB 이하만 가져올 수 있습니다.",true);
+  const button = $("importJsonButton");
+  button.disabled = true;
+  try {
+    const parsed = JSON.parse(await file.text());
+    validateBackup(parsed);
+    const summary = BACKUP_TABLES.map(table=>table+": "+parsed.tables[table].length+"개").join("\n");
+    if (!confirm("백업 데이터를 기존 데이터에 병합합니다. 기존 레코드는 삭제되지 않으며 같은 ID는 백업 내용으로 갱신됩니다.\n\n"+summary+"\n\n계속할까요?")) {
+      showBackupMessage("가져오기를 취소했습니다.");
+      return;
+    }
+    for (const table of BACKUP_TABLES) {
+      const rows = parsed.tables[table];
+      for (let index=0; index<rows.length; index+=100) {
+        const {error} = await client.from(table).upsert(rows.slice(index,index+100),{onConflict:"id"});
+        if (error) throw new Error(table+" 복원 실패: "+error.message);
+      }
+    }
+    await loadPlans();
+    showBackupMessage("복원이 완료되었습니다. "+summary.replaceAll("\n"," · "));
+    $("importJsonFile").value = "";
+  } catch(error) {
+    showBackupMessage("가져오기 실패: "+(error instanceof SyntaxError ? "JSON 문법이 올바르지 않습니다." : error.message),true);
+  } finally {
+    button.disabled = false;
+  }
+}
+$("exportJsonButton").addEventListener("click",exportJsonBackup);
+$("importJsonButton").addEventListener("click",importJsonBackup);
+\n</script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f6fa;color:#252a36;font-family:Arial,sans-serif}
@@ -279,7 +371,24 @@ button{border:0;border-radius:8px;padding:11px 17px;cursor:pointer;font-weight:6
     <h2>계획 수정 이력</h2>
     <div id="historyList"><div class="empty">계획 이력이 여기에 표시됩니다.</div></div>
   </section>
-</main>
+
+  <section class="panel" id="backupPanel">
+    <h2>데이터 백업 및 복원</h2>
+    <p class="meta">계획, 할 일, 실행 기록, 회고 데이터를 JSON 파일로 내보내거나 복원할 수 있습니다.</p>
+    <div class="notice">백업 파일에는 계획과 회고 내용이 포함될 수 있습니다. 본인 기기에 안전하게 보관하고 다른 사람과 공유하지 마세요. 가져오기 전에 현재 데이터도 먼저 백업하는 것을 권장합니다.</div>
+    <div class="actions">
+      <button type="button" class="primary" id="exportJsonButton">JSON 내보내기</button>
+    </div>
+    <div class="field" style="margin-top:18px">
+      <label for="importJsonFile">JSON 백업 파일 가져오기</label>
+      <input id="importJsonFile" type="file" accept=".json,application/json">
+    </div>
+    <div class="actions">
+      <button type="button" class="secondary" id="importJsonButton">JSON 가져오기 및 복원</button>
+    </div>
+    <p id="backupMessage" role="status" style="font-size:13px;margin-top:12px"></p>
+  </section>
+\n</main>
 
 <script>
 // 1. Supabase 프로젝트 정보 입력
