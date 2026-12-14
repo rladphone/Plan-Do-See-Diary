@@ -1196,8 +1196,14 @@ async function importJsonBackup() {
     button.disabled = false;
   }
 }
-$("exportJsonButton").addEventListener("click",exportJsonBackup);
-$("importJsonButton").addEventListener("click",importJsonBackup);
+$("exportJsonButton").addEventListener("click", async () => {
+  showBackupMessage("JSON 내보내기 버튼이 눌렸습니다. 백업을 준비합니다...");
+  await exportJsonBackup();
+});
+$("importJsonButton").addEventListener("click", async () => {
+  showBackupMessage("가져오기 버튼이 눌렸습니다. 선택한 파일을 확인합니다...");
+  await importJsonBackup();
+});
 </script>
 </body>
 </html>
