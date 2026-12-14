@@ -48,6 +48,8 @@ button{border:0;border-radius:8px;padding:11px 17px;cursor:pointer;font-weight:6
 .task-card.completed h3{text-decoration:line-through;color:#8991a1}
 .task-actions{display:flex;gap:7px;flex-wrap:wrap}
 .task-status{font-size:12px;padding:4px 9px;border-radius:20px;background:#eef2fa;color:#405c96;display:inline-block;margin-right:5px}
+.execution-info{font-size:12px;color:#657084;margin-top:7px;line-height:1.6}
+.task-actions button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:650px){.task-card{align-items:flex-start;flex-direction:column}.task-actions{width:100%}}
 @media(max-width:650px){.stats{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.plan-card{align-items:flex-start;flex-direction:column}header{padding:18px}}
 </style>
@@ -518,10 +520,23 @@ function renderTasks() {
     const actions = document.createElement("div");
     actions.className = "task-actions";
 
-    const statusButton = addText(actions,"button",
-      task.status === "completed" ? "다시 진행" : "완료 처리","secondary");
-    statusButton.type = "button";
-    statusButton.addEventListener("click",() => changeTaskStatus(task));
+    if (task.started_at) {
+      addText(info,"div","시작 시각: "+new Date(task.started_at).toLocaleString("ko-KR"),"execution-info");
+    }
+
+    if (task.status === "pending") {
+      const startButton = addText(actions,"button","시작","primary");
+      startButton.type = "button";
+      startButton.addEventListener("click",() => startTask(task));
+    } else if (task.status === "in_progress") {
+      const finishButton = addText(actions,"button","완료 및 기록","primary");
+      finishButton.type = "button";
+      finishButton.addEventListener("click",() => completeTask(task,finishButton));
+    } else {
+      const reopenButton = addText(actions,"button","다시 진행","secondary");
+      reopenButton.type = "button";
+      reopenButton.addEventListener("click",() => changeTaskStatus(task));
+    }
 
     const editButton = addText(actions,"button","수정","secondary");
     editButton.type = "button";
@@ -625,18 +640,79 @@ $("taskCancelButton").addEventListener("click",() => {
   showTaskMessage("수정을 취소했습니다.");
 });
 
-async function changeTaskStatus(task) {
-  const nextStatus = task.status === "completed" ? "pending" : "completed";
+async function startTask(task) {
+  if (task.status !== "pending") return;
+
+  const startedAt = new Date().toISOString();
   const {error} = await client.from("tasks")
-    .update({status:nextStatus})
-    .eq("id",task.id);
+    .update({status:"in_progress",started_at:startedAt})
+    .eq("id",task.id)
+    .eq("status","pending");
 
   if (error) {
-    showTaskMessage("상태 변경 실패: "+error.message,true);
+    showTaskMessage("시작 기록 실패: "+error.message,true);
     return;
   }
 
-  showTaskMessage(nextStatus === "completed" ? "할 일을 완료 처리했습니다." : "할 일을 다시 미완료 상태로 변경했습니다.");
+  showTaskMessage("시작 시각을 기록했습니다.");
+  await loadTasks();
+}
+
+async function completeTask(task,button) {
+  if (task.status !== "in_progress" || !task.started_at) {
+    showTaskMessage("먼저 할 일을 시작해 주세요.",true);
+    return;
+  }
+
+  const blockedReason = prompt("진행 중 막힌 사유가 있다면 입력하세요. 없으면 비워 두세요.","");
+  if (blockedReason === null) return;
+
+  button.disabled = true;
+  button.textContent = "기록 저장 중...";
+
+  const endedAt = new Date().toISOString();
+  const completionKey = crypto.randomUUID();
+
+  const {data,error} = await client.rpc("complete_task_once",{
+    p_task_id:task.id,
+    p_started_at:task.started_at,
+    p_ended_at:endedAt,
+    p_blocked_reason:blockedReason.trim(),
+    p_completion_key:completionKey
+  });
+
+  if (error) {
+    button.disabled = false;
+    button.textContent = "완료 및 기록";
+    showTaskMessage("실행 기록 저장 실패: "+error.message,true);
+    return;
+  }
+
+  const result = Array.isArray(data) ? data[0] : data;
+  if (result && result.success === false) {
+    button.disabled = false;
+    button.textContent = "완료 및 기록";
+    showTaskMessage("완료 처리 실패: "+(result.reason || "알 수 없는 오류"),true);
+    return;
+  }
+
+  showTaskMessage(result && result.duplicate
+    ? "이미 완료된 할 일입니다. 중복 기록은 저장하지 않았습니다."
+    : "완료 및 실행 기록을 저장했습니다. 실제 소요 시간: "+result.actual_minutes+"분");
+  await loadTasks();
+}
+
+async function changeTaskStatus(task) {
+  const {error} = await client.from("tasks")
+    .update({status:"pending",started_at:null})
+    .eq("id",task.id);
+
+  if (error) {
+    showTaskMessage("다시 진행 처리 실패: "+error.message,true);
+    return;
+  }
+
+  showTaskMessage("할 일을 다시 미완료 상태로 변경했습니다.");
   await loadTasks();
 }
 
