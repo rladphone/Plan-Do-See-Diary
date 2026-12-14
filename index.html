@@ -1,0 +1,361 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan-Do-See Diary</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6fa;color:#252a36;font-family:Arial,sans-serif}
+header{background:#fff;border-bottom:1px solid #e8eaf0;padding:22px 7%;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:22px;font-weight:800;color:#344b80}
+.logo span{color:#8c98ad;font-size:12px;display:block;margin-top:5px}
+.container{max-width:1100px;margin:38px auto;padding:0 22px}
+h1{font-size:28px;margin-bottom:8px}
+.sub{color:#8991a1;margin-bottom:30px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:25px}
+.stat,.panel{background:white;border:1px solid #e9ebf1;border-radius:14px;padding:22px}
+.stat small{color:#8b93a3}
+.stat strong{display:block;font-size:26px;margin-top:12px}
+.panel{margin-bottom:22px}
+.panel h2{font-size:18px;margin:0 0 18px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.field{display:flex;flex-direction:column;gap:7px}
+.field.full{grid-column:1/-1}
+label{font-size:13px;font-weight:600;color:#555e70}
+input,select,textarea{width:100%;padding:12px;border:1px solid #dfe3eb;border-radius:8px;font-size:14px;background:white;color:#252a36}
+textarea{min-height:75px;resize:vertical}
+button{border:0;border-radius:8px;padding:11px 17px;cursor:pointer;font-weight:600}
+.primary{background:#405c96;color:white}
+.secondary{background:#eef1f7;color:#46536d}
+.danger{background:#fff0ef;color:#bd4d48}
+.actions{display:flex;gap:8px;margin-top:17px;flex-wrap:wrap}
+.plan-list{display:grid;gap:12px}
+.plan-card{border:1px solid #e8eaf0;border-radius:11px;padding:17px;display:flex;justify-content:space-between;gap:15px;align-items:center}
+.plan-card h3{margin:0 0 8px;font-size:16px}
+.meta{font-size:12px;color:#8991a1;line-height:1.8}
+.tag{display:inline-block;background:#eef2fa;color:#405c96;padding:4px 9px;border-radius:20px;font-size:11px;margin-right:5px}
+.empty{text-align:center;color:#9299a7;padding:35px 10px}
+.notice{padding:12px 15px;border-radius:8px;background:#fff8e8;color:#806323;font-size:13px;margin-bottom:18px;line-height:1.6}
+#message{font-size:13px;margin-top:12px;color:#405c96}
+.history-item{border-left:3px solid #8298c3;padding:8px 12px;margin:12px 0;background:#f8f9fc;font-size:13px}
+.history-item small{display:block;color:#8991a1;margin-top:5px}
+@media(max-width:650px){.stats{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.plan-card{align-items:flex-start;flex-direction:column}header{padding:18px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">PLAN · DO · SEE <span>MY PERSONAL DIARY</span></div>
+  <span style="font-size:12px;color:#8991a1">계획하고, 실행하고, 돌아보기</span>
+</header>
+
+<main class="container">
+  <h1>나의 계획 관리</h1>
+  <p class="sub">오늘의 계획을 세우고 작은 실행을 기록해 보세요.</p>
+
+  <div class="notice">
+    현재 로그인 기능은 없습니다. 공개 링크를 아는 사람도 데이터를 볼 수 있으므로 개인정보나 민감한 내용은 입력하지 마세요.
+  </div>
+
+  <section class="stats">
+    <div class="stat"><small>전체 계획</small><strong id="totalCount">0</strong></div>
+    <div class="stat"><small>진행 중</small><strong id="activeCount">0</strong></div>
+    <div class="stat"><small>완료</small><strong id="completedCount">0</strong></div>
+  </section>
+
+  <section class="panel" id="planFormPanel">
+    <h2 id="formTitle">새로운 계획 등록</h2>
+    <form id="planForm">
+      <div class="form-grid">
+        <div class="field full">
+          <label for="title">계획 제목 *</label>
+          <input id="title" required maxlength="100" placeholder="예: 이번 주 CPPG 공부하기">
+        </div>
+        <div class="field">
+          <label for="startDate">시작일</label>
+          <input id="startDate" type="date">
+        </div>
+        <div class="field">
+          <label for="endDate">종료일</label>
+          <input id="endDate" type="date">
+        </div>
+        <div class="field">
+          <label for="priority">우선순위</label>
+          <select id="priority">
+            <option value="high">높음</option>
+            <option value="medium" selected>보통</option>
+            <option value="low">낮음</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="expected">예상 소요 시간 (분)</label>
+          <input id="expected" type="number" min="0" value="60">
+        </div>
+        <div class="field full">
+          <label for="criteria">성공 기준</label>
+          <input id="criteria" maxlength="300" placeholder="예: 기출문제 30개 풀기">
+        </div>
+        <div class="field full">
+          <label for="description">계획 설명</label>
+          <textarea id="description" maxlength="1000" placeholder="이번 계획에 대한 설명을 작성하세요."></textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit" id="saveButton">계획 저장</button>
+        <button class="secondary" type="button" id="cancelButton" hidden>수정 취소</button>
+      </div>
+      <p id="message" role="status"></p>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>나의 계획 목록</h2>
+    <div id="planList" class="plan-list">
+      <div class="empty">데이터를 불러오는 중입니다.</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>계획 수정 이력</h2>
+    <div id="historyList"><div class="empty">계획 이력이 여기에 표시됩니다.</div></div>
+  </section>
+</main>
+
+<script>
+// 1. Supabase 프로젝트 정보 입력
+const SUPABASE_URL = "여기에_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "여기에_SUPABASE_ANON_KEY";
+
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+let editingId = null;
+let plans = [];
+
+const $ = id => document.getElementById(id);
+
+function showMessage(message, error=false) {
+  $("message").textContent = message;
+  $("message").style.color = error ? "#bd4d48" : "#405c96";
+}
+
+function priorityText(value) {
+  return {high:"높음",medium:"보통",low:"낮음"}[value] || value;
+}
+
+function addText(parent, tag, text, className="") {
+  const el = document.createElement(tag);
+  el.textContent = text ?? "";
+  if(className) el.className = className;
+  parent.appendChild(el);
+  return el;
+}
+
+// 2. 계획 목록 불러오기
+async function loadPlans() {
+  const {data,error} = await client
+    .from("plans")
+    .select("*")
+    .order("created_at",{ascending:false});
+
+  if(error) {
+    $("planList").textContent = "계획을 불러오지 못했습니다: " + error.message;
+    showMessage("Supabase 연결 및 API 설정을 확인하세요.",true);
+    return;
+  }
+
+  plans = data || [];
+  renderPlans();
+  updateStats();
+  loadHistory();
+}
+
+// 3. 통계 표시
+function updateStats() {
+  $("totalCount").textContent = plans.length;
+  $("activeCount").textContent = plans.filter(p=>p.status==="active").length;
+  $("completedCount").textContent = plans.filter(p=>p.status==="completed").length;
+}
+
+// 4. 계획 목록 화면 표시
+function renderPlans() {
+  const list = $("planList");
+  list.replaceChildren();
+
+  if(!plans.length) {
+    addText(list,"div","등록된 계획이 없습니다.","empty");
+    return;
+  }
+
+  plans.forEach(plan => {
+    const card = document.createElement("article");
+    card.className = "plan-card";
+
+    const info = document.createElement("div");
+    addText(info,"h3",plan.title);
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    addText(meta,"span","우선순위: "+priorityText(plan.priority),"tag");
+    addText(meta,"span","상태: "+({active:"진행 중",completed:"완료",paused:"보류"}[plan.status]||plan.status));
+    addText(meta,"div",`기간: ${plan.start_date||"미정"} ~ ${plan.end_date||"미정"}`);
+    addText(meta,"div",`예상 시간: ${plan.expected_minutes}분`);
+    if(plan.success_criteria) addText(meta,"div","성공 기준: "+plan.success_criteria);
+    if(plan.description) addText(meta,"div",plan.description);
+    info.appendChild(meta);
+
+    const buttons = document.createElement("div");
+    buttons.className = "actions";
+
+    const edit = addText(buttons,"button","수정","secondary");
+    edit.type = "button";
+    edit.addEventListener("click",()=>editPlan(plan));
+
+    const remove = addText(buttons,"button","삭제","danger");
+    remove.type = "button";
+    remove.addEventListener("click",()=>deletePlan(plan.id));
+
+    card.append(info,buttons);
+    list.appendChild(card);
+  });
+}
+
+// 5. 계획 등록 및 수정
+$("planForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+
+  const start = $("startDate").value || null;
+  const end = $("endDate").value || null;
+
+  if(start && end && end < start) {
+    showMessage("종료일은 시작일보다 빠를 수 없습니다.",true);
+    return;
+  }
+
+  const payload = {
+    title:$("title").value.trim(),
+    start_date:start,
+    end_date:end,
+    priority:$("priority").value,
+    expected_minutes:Number($("expected").value),
+    success_criteria:$("criteria").value.trim(),
+    description:$("description").value.trim()
+  };
+
+  if(!payload.title) {
+    showMessage("계획 제목을 입력하세요.",true);
+    return;
+  }
+
+  $("saveButton").disabled = true;
+  showMessage("저장 중입니다...");
+
+  let result;
+
+  if(editingId) {
+    result = await client.from("plans").update(payload).eq("id",editingId);
+  } else {
+    result = await client.from("plans").insert(payload);
+  }
+
+  $("saveButton").disabled = false;
+
+  if(result.error) {
+    showMessage("저장 실패: "+result.error.message,true);
+    return;
+  }
+
+  showMessage(editingId ? "계획이 수정되었습니다." : "새 계획이 저장되었습니다.");
+  resetForm();
+  await loadPlans();
+});
+
+// 6. 수정할 계획 불러오기
+function editPlan(plan) {
+  editingId = plan.id;
+  $("title").value = plan.title;
+  $("startDate").value = plan.start_date || "";
+  $("endDate").value = plan.end_date || "";
+  $("priority").value = plan.priority;
+  $("expected").value = plan.expected_minutes;
+  $("criteria").value = plan.success_criteria || "";
+  $("description").value = plan.description || "";
+
+  $("formTitle").textContent = "계획 수정";
+  $("saveButton").textContent = "수정 내용 저장";
+  $("cancelButton").hidden = false;
+  $("planFormPanel").scrollIntoView({behavior:"smooth"});
+}
+
+// 7. 수정 취소
+function resetForm() {
+  editingId = null;
+  $("planForm").reset();
+  $("expected").value = 60;
+  $("formTitle").textContent = "새로운 계획 등록";
+  $("saveButton").textContent = "계획 저장";
+  $("cancelButton").hidden = true;
+}
+
+$("cancelButton").addEventListener("click",()=>{
+  resetForm();
+  showMessage("수정을 취소했습니다.");
+});
+
+// 8. 계획 삭제
+async function deletePlan(id) {
+  if(!confirm("이 계획을 삭제할까요? 관련 할 일과 실행 기록도 삭제됩니다.")) return;
+
+  const {error} = await client.from("plans").delete().eq("id",id);
+
+  if(error) {
+    showMessage("삭제 실패: "+error.message,true);
+    return;
+  }
+
+  if(editingId===id) resetForm();
+  showMessage("계획이 삭제되었습니다.");
+  await loadPlans();
+}
+
+// 9. 계획 수정 이력 표시
+async function loadHistory() {
+  const {data,error} = await client
+    .from("plan_history")
+    .select("*")
+    .order("created_at",{ascending:false})
+    .limit(30);
+
+  const list = $("historyList");
+  list.replaceChildren();
+
+  if(error) {
+    addText(list,"div","이력을 불러오지 못했습니다: "+error.message,"empty");
+    return;
+  }
+
+  if(!data || !data.length) {
+    addText(list,"div","아직 기록된 계획 이력이 없습니다.","empty");
+    return;
+  }
+
+  data.forEach(item=>{
+    const entry = document.createElement("div");
+    entry.className = "history-item";
+    const snapshot = item.snapshot || {};
+    addText(entry,"strong",item.action==="created"?"최초 계획 등록":"계획 수정");
+    addText(entry,"div","계획: "+(snapshot.title||"제목 없음"));
+    addText(entry,"small",new Date(item.created_at).toLocaleString("ko-KR"));
+    list.appendChild(entry);
+  });
+}
+
+// 10. 최초 실행
+loadPlans();
+</script>
+</body>
+</html>
