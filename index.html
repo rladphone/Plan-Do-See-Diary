@@ -197,6 +197,12 @@ button{border:0;border-radius:8px;padding:11px 17px;cursor:pointer;font-weight:6
     <div id="taskList" class="plan-list" style="margin-top:18px">
       <div class="empty">할 일이 없습니다.</div>
     </div>
+
+    <hr style="border:0;border-top:1px solid #e8eaf0;margin:22px 0">
+    <h2>실행 기록</h2>
+    <div id="executionLogList" class="plan-list" style="margin-top:14px">
+      <div class="empty">실행 기록이 없습니다.</div>
+    </div>
   </section>
 
   <section class="panel">
@@ -564,6 +570,7 @@ async function loadTasks() {
 
   tasks = data || [];
   renderTasks();
+  await loadExecutionLogs();
 }
 
 $("taskForm").addEventListener("submit",async event => {
@@ -613,6 +620,46 @@ $("taskForm").addEventListener("submit",async event => {
   resetTaskForm();
   await loadTasks();
 });
+
+async function loadExecutionLogs() {
+  const list = $("executionLogList");
+  list.replaceChildren();
+
+  const {data,error} = await client
+    .from("execution_logs")
+    .select("id,task_id,started_at,ended_at,actual_minutes,blocked_reason,created_at")
+    .order("created_at",{ascending:false})
+    .limit(50);
+
+  if (error) {
+    addText(list,"div","실행 기록을 불러오지 못했습니다: "+error.message,"empty");
+    return;
+  }
+
+  if (!data || !data.length) {
+    addText(list,"div","아직 저장된 실행 기록이 없습니다.","empty");
+    return;
+  }
+
+  data.forEach(log => {
+    const entry = document.createElement("article");
+    entry.className = "task-card";
+
+    const info = document.createElement("div");
+    const task = tasks.find(item => item.id === log.task_id);
+    addText(info,"h3",task ? task.title : "삭제된 할 일");
+    addText(info,"div","시작: "+new Date(log.started_at).toLocaleString("ko-KR"),"meta");
+    addText(info,"div","종료: "+new Date(log.ended_at).toLocaleString("ko-KR"),"meta");
+    addText(info,"div","실제 소요 시간: "+log.actual_minutes+"분","meta");
+    if (log.blocked_reason) {
+      addText(info,"div","막힘 사유: "+log.blocked_reason,"meta");
+    } else {
+      addText(info,"div","막힘 사유: 없음","meta");
+    }
+    entry.appendChild(info);
+    list.appendChild(entry);
+  });
+}
 
 function editTask(task) {
   editingTaskId = task.id;
