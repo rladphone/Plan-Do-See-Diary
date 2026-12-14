@@ -627,7 +627,7 @@ async function loadExecutionLogs() {
 
   const {data,error} = await client
     .from("execution_logs")
-    .select("id,task_id,started_at,ended_at,actual_minutes,blocked_reason,created_at")
+    .select("id,task_id,started_at,ended_at,actual_minutes,failure_reason,created_at")
     .order("created_at",{ascending:false})
     .limit(50);
 
@@ -651,8 +651,8 @@ async function loadExecutionLogs() {
     addText(info,"div","시작: "+new Date(log.started_at).toLocaleString("ko-KR"),"meta");
     addText(info,"div","종료: "+new Date(log.ended_at).toLocaleString("ko-KR"),"meta");
     addText(info,"div","실제 소요 시간: "+log.actual_minutes+"분","meta");
-    if (log.blocked_reason) {
-      addText(info,"div","막힘 사유: "+log.blocked_reason,"meta");
+    if (log.failure_reason) {
+      addText(info,"div","막힘 사유: "+log.failure_reason,"meta");
     } else {
       addText(info,"div","막힘 사유: 없음","meta");
     }
