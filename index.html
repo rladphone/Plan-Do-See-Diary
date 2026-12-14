@@ -52,6 +52,19 @@ button{border:0;border-radius:8px;padding:11px 17px;cursor:pointer;font-weight:6
 .task-actions button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:650px){.task-card{align-items:flex-start;flex-direction:column}.task-actions{width:100%}}
 @media(max-width:650px){.stats{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.plan-card{align-items:flex-start;flex-direction:column}header{padding:18px}}
+
+.review-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+.review-metric{background:#f8f9fc;border:1px solid #e8eaf0;border-radius:10px;padding:15px;text-align:left;color:#252a36}
+.review-metric span{display:block;color:#778196;font-size:12px}
+.review-metric strong{display:block;font-size:24px;margin-top:7px}
+.review-metric small{display:block;color:#8991a1;margin-top:5px}
+.review-metric:focus,.review-metric:hover{border-color:#8298c3;outline:2px solid #e7edf8}
+.review-result{background:#f8f9fc;border-radius:10px;padding:15px;margin-top:14px;line-height:1.8}
+.review-history{border-left:3px solid #8298c3;padding:10px 13px;margin:12px 0;background:#f8f9fc;font-size:13px}
+.review-history small{display:block;color:#8991a1;margin-top:5px}
+.task-card.review-highlight{outline:2px solid #405c96;background:#f3f6fc}
+@media(max-width:650px){.review-metrics{grid-template-columns:repeat(2,1fr)}}
+
 </style>
 </head>
 <body>
@@ -205,6 +218,60 @@ button{border:0;border-radius:8px;padding:11px 17px;cursor:pointer;font-weight:6
     </div>
   </section>
 
+
+  <section class="panel" id="reviewPanel">
+    <h2>회고 집계와 다음 계획 반영</h2>
+    <p class="meta">계획을 선택하면 연결된 할 일과 실행 기록을 기준으로 집계합니다. 집계 숫자를 누르면 근거 기록으로 이동합니다.</p>
+    <div class="form-grid">
+      <div class="field full">
+        <label for="reviewPlan">회고할 계획 *</label>
+        <select id="reviewPlan"><option value="">계획을 선택하세요</option></select>
+      </div>
+      <div class="field">
+        <label for="reviewStart">회고 시작일 *</label>
+        <input id="reviewStart" type="date" required>
+      </div>
+      <div class="field">
+        <label for="reviewEnd">회고 종료일 *</label>
+        <input id="reviewEnd" type="date" required>
+      </div>
+    </div>
+    <div class="review-metrics" aria-label="회고 집계">
+      <button type="button" class="review-metric" data-review-filter="all"><span>계획에 속한 할 일</span><strong id="reviewTaskCount">0</strong><small>전체 할 일 수</small></button>
+      <button type="button" class="review-metric" data-review-filter="completed"><span>완료</span><strong id="reviewCompletedCount">0</strong><small>완료 상태인 할 일</small></button>
+      <button type="button" class="review-metric" data-review-filter="delayed"><span>지연</span><strong id="reviewDelayedCount">0</strong><small>미완료이며 마감일이 지난 할 일</small></button>
+      <button type="button" class="review-metric" data-review-filter="blocked"><span>막힘</span><strong id="reviewBlockedCount">0</strong><small>막힘 사유가 기록된 할 일</small></button>
+      <button type="button" class="review-metric" data-review-filter="expected"><span>예상 시간</span><strong id="reviewExpectedMinutes">0분</strong><small>대상 할 일의 예상 시간 합계</small></button>
+      <button type="button" class="review-metric" data-review-filter="actual"><span>실제 시간</span><strong id="reviewActualMinutes">0분</strong><small>실행 기록의 실제 시간 합계</small></button>
+    </div>
+    <div class="review-result" id="reviewDifference">예상 시간과 실제 시간의 차이: 0분</div>
+    <div id="reviewEvidence" class="plan-list" style="margin-top:14px"></div>
+    <hr style="border:0;border-top:1px solid #e8eaf0;margin:22px 0">
+    <h2>회고 및 다음 계획</h2>
+    <form id="reviewForm">
+      <div class="form-grid">
+        <div class="field full">
+          <label for="reviewReflection">회고 내용</label>
+          <textarea id="reviewReflection" maxlength="2000" placeholder="계획을 진행하며 느낀 점을 작성하세요."></textarea>
+        </div>
+        <div class="field full">
+          <label for="reviewImprovement">다음 계획에 반영할 개선점 한 줄 *</label>
+          <input id="reviewImprovement" maxlength="500" required placeholder="예: 공부 시간을 30분 단위로 나누어 계획한다.">
+        </div>
+        <div class="field full">
+          <label for="reviewNextPlan">다음 계획</label>
+          <textarea id="reviewNextPlan" maxlength="1000" placeholder="개선점을 반영한 다음 계획을 작성하세요."></textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit" id="saveReviewButton">회고 저장</button>
+      </div>
+      <p id="reviewMessage" role="status" style="font-size:13px;margin-top:12px"></p>
+    </form>
+    <h2 style="margin-top:24px">저장된 회고</h2>
+    <div id="reviewHistory"><div class="empty">저장된 회고가 없습니다.</div></div>
+  </section>
+
   <section class="panel">
     <h2>계획 수정 이력</h2>
     <div id="historyList"><div class="empty">계획 이력이 여기에 표시됩니다.</div></div>
@@ -260,6 +327,8 @@ async function loadPlans() {
   renderPlans();
   updateStats();
   renderTaskPlanOptions();
+  renderReviewPlanOptions();
+  loadReviewHistory();
   loadHistory();
   await loadTasks();
 }
@@ -781,7 +850,239 @@ $("taskSearch").addEventListener("input",renderTasks);
 $("taskFilter").addEventListener("change",renderTasks);
 $("taskSort").addEventListener("change",renderTasks);
 
-// 11. 최초 실행
+
+// 12. 회고 집계 및 다음 계획 반영
+let executionLogs = [];
+let reviewTasks = [];
+let reviewLogs = [];
+let reviewTaskLookup = [];
+let reviewCurrentPlanId = "";
+
+function showReviewMessage(message, error=false) {
+  $("reviewMessage").textContent = message;
+  $("reviewMessage").style.color = error ? "#bd4d48" : "#405c96";
+}
+
+function localDateString(date=new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+function renderReviewPlanOptions() {
+  const select = $("reviewPlan");
+  const previous = select.value;
+  select.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = plans.length ? "계획을 선택하세요" : "먼저 계획을 등록하세요";
+  select.appendChild(placeholder);
+  plans.forEach(plan=>{
+    const option = document.createElement("option");
+    option.value = plan.id;
+    option.textContent = plan.title;
+    select.appendChild(option);
+  });
+  if (plans.some(plan=>plan.id===previous)) select.value = previous;
+}
+
+function getReviewTaskSet(filter) {
+  if (filter==="completed") return reviewTasks.filter(task=>task.status==="completed");
+  if (filter==="delayed") {
+    const today = localDateString();
+    return reviewTasks.filter(task=>task.status!=="completed" && task.due_date && task.due_date<today);
+  }
+  if (filter==="blocked") {
+    const blockedIds = new Set(reviewLogs.filter(log=>(log.failure_reason||"").trim()).map(log=>log.task_id));
+    return reviewTasks.filter(task=>blockedIds.has(task.id));
+  }
+  return reviewTasks;
+}
+
+function renderReviewEvidence(filter) {
+  const target = $("reviewEvidence");
+  target.replaceChildren();
+  const selected = getReviewTaskSet(filter);
+  const heading = document.createElement("h3");
+  heading.textContent = ({all:"전체 할 일 근거 기록",completed:"완료 할 일 근거 기록",delayed:"지연 할 일 근거 기록",blocked:"막힘 사유가 있는 할 일 근거 기록",expected:"예상 시간 근거 기록",actual:"실제 시간 근거 기록"})[filter] || "근거 기록";
+  target.appendChild(heading);
+
+  if (!selected.length) {
+    addText(target,"div","해당하는 기록이 없습니다.","empty");
+    return;
+  }
+
+  selected.forEach(task=>{
+    const card = document.createElement("article");
+    card.className = "task-card";
+    card.id = "review-evidence-"+task.id;
+    const info = document.createElement("div");
+    addText(info,"h3",task.title);
+    addText(info,"div","상태: "+taskStatusText(task.status)+" · 마감일: "+(task.due_date||"미정"),"meta");
+    addText(info,"div","예상 시간: "+(task.expected_minutes||0)+"분","meta");
+    const taskLogs = reviewLogs.filter(log=>log.task_id===task.id);
+    if (taskLogs.length) {
+      taskLogs.forEach(log=>{
+        addText(info,"div","실제 시간: "+(log.actual_minutes||0)+"분 · "+new Date(log.ended_at).toLocaleString("ko-KR"),"execution-info");
+        if ((log.failure_reason||"").trim()) addText(info,"div","막힘 사유: "+log.failure_reason,"execution-info");
+      });
+    } else {
+      addText(info,"div","실행 기록 없음","execution-info");
+    }
+    const go = addText(info,"button","할 일 목록에서 보기","secondary");
+    go.type = "button";
+    go.addEventListener("click",()=>{
+      $("taskSearch").value = task.title;
+      $("taskFilter").value = "all";
+      renderTasks();
+      $("taskPanel").scrollIntoView({behavior:"smooth"});
+      const taskCard = [...$("taskList").children].find(node=>node.querySelector("h3")?.textContent===task.title);
+      if (taskCard) taskCard.classList.add("review-highlight");
+    });
+    card.appendChild(info);
+    target.appendChild(card);
+  });
+}
+
+async function loadReviewHistory() {
+  const list = $("reviewHistory");
+  list.replaceChildren();
+  const {data,error} = await client.from("reviews")
+    .select("id,plan_id,period_start,period_end,completed_count,incomplete_count,expected_minutes,actual_minutes,reflection,improvement,next_plan,created_at")
+    .order("created_at",{ascending:false}).limit(30);
+  if (error) {
+    addText(list,"div","회고 기록을 불러오지 못했습니다: "+error.message,"empty");
+    return;
+  }
+  if (!data || !data.length) {
+    addText(list,"div","저장된 회고가 없습니다.","empty");
+    return;
+  }
+  data.forEach(review=>{
+    const entry = document.createElement("article");
+    entry.className = "review-history";
+    const plan = plans.find(item=>item.id===review.plan_id);
+    addText(entry,"strong",plan ? plan.title : "삭제된 계획");
+    addText(entry,"div","회고 기간: "+review.period_start+" ~ "+review.period_end);
+    addText(entry,"div","완료 "+review.completed_count+"건 · 미완료 "+review.incomplete_count+"건 · 예상 "+review.expected_minutes+"분 · 실제 "+review.actual_minutes+"분");
+    if (review.reflection) addText(entry,"div","회고: "+review.reflection);
+    addText(entry,"div","개선점: "+review.improvement);
+    if (review.next_plan) addText(entry,"div","다음 계획: "+review.next_plan);
+    addText(entry,"small",new Date(review.created_at).toLocaleString("ko-KR"));
+    list.appendChild(entry);
+  });
+}
+
+async function calculateReview() {
+  const planId = $("reviewPlan").value;
+  const start = $("reviewStart").value;
+  const end = $("reviewEnd").value;
+  reviewCurrentPlanId = planId;
+  reviewTasks = [];
+  reviewLogs = [];
+
+  if (!planId) {
+    ["reviewTaskCount","reviewCompletedCount","reviewDelayedCount","reviewBlockedCount","reviewExpectedMinutes","reviewActualMinutes"].forEach(id=>$(id).textContent="0"+(id.includes("Minutes")?"분":""));
+    $("reviewDifference").textContent = "예상 시간과 실제 시간의 차이: 0분";
+    $("reviewEvidence").replaceChildren();
+    return;
+  }
+  if (!start || !end || end < start) {
+    showReviewMessage("회고 시작일과 종료일을 올바르게 선택하세요.",true);
+    return;
+  }
+
+  const {data:taskData,error:taskError} = await client.from("tasks")
+    .select("id,plan_id,title,status,due_date,expected_minutes,created_at")
+    .eq("plan_id",planId).order("created_at",{ascending:true});
+  if (taskError) {
+    showReviewMessage("할 일 집계 실패: "+taskError.message,true);
+    return;
+  }
+  reviewTasks = taskData || [];
+  const taskIds = reviewTasks.map(task=>task.id);
+  if (taskIds.length) {
+    const {data:logData,error:logError} = await client.from("execution_logs")
+      .select("id,task_id,started_at,ended_at,actual_minutes,failure_reason,created_at")
+      .in("task_id",taskIds).gte("ended_at",start+"T00:00:00+09:00")
+      .lte("ended_at",end+"T23:59:59.999+09:00")
+      .order("ended_at",{ascending:true});
+    if (logError) {
+      showReviewMessage("실행 기록 집계 실패: "+logError.message,true);
+      return;
+    }
+    reviewLogs = logData || [];
+  }
+
+  const completed = reviewTasks.filter(task=>task.status==="completed").length;
+  const delayed = getReviewTaskSet("delayed").length;
+  const blocked = getReviewTaskSet("blocked").length;
+  const expected = reviewTasks.reduce((sum,task)=>sum+(Number(task.expected_minutes)||0),0);
+  const actual = reviewLogs.reduce((sum,log)=>sum+(Number(log.actual_minutes)||0),0);
+  $("reviewTaskCount").textContent = reviewTasks.length;
+  $("reviewCompletedCount").textContent = completed;
+  $("reviewDelayedCount").textContent = delayed;
+  $("reviewBlockedCount").textContent = blocked;
+  $("reviewExpectedMinutes").textContent = expected+"분";
+  $("reviewActualMinutes").textContent = actual+"분";
+  const difference = actual-expected;
+  $("reviewDifference").textContent = "예상 시간과 실제 시간의 차이: "+(difference>0?"+":"")+difference+"분";
+  $("reviewEvidence").replaceChildren();
+  showReviewMessage("집계를 완료했습니다.");
+}
+
+$("reviewPlan").addEventListener("change",calculateReview);
+$("reviewStart").addEventListener("change",calculateReview);
+$("reviewEnd").addEventListener("change",calculateReview);
+document.querySelectorAll("[data-review-filter]").forEach(button=>{
+  button.addEventListener("click",()=>renderReviewEvidence(button.dataset.reviewFilter));
+});
+
+$("reviewForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const planId = $("reviewPlan").value;
+  const start = $("reviewStart").value;
+  const end = $("reviewEnd").value;
+  const improvement = $("reviewImprovement").value.trim();
+  if (!planId) return showReviewMessage("회고할 계획을 선택하세요.",true);
+  if (!start || !end || end<start) return showReviewMessage("회고 기간을 올바르게 입력하세요.",true);
+  if (!improvement) return showReviewMessage("다음 계획에 반영할 개선점을 입력하세요.",true);
+  if (planId!==reviewCurrentPlanId || !reviewTasks.length && tasks.some(task=>task.plan_id===planId)) {
+    await calculateReview();
+  }
+  const completed = reviewTasks.filter(task=>task.status==="completed").length;
+  const incomplete = reviewTasks.length-completed;
+  const expected = reviewTasks.reduce((sum,task)=>sum+(Number(task.expected_minutes)||0),0);
+  const actual = reviewLogs.reduce((sum,log)=>sum+(Number(log.actual_minutes)||0),0);
+  $("saveReviewButton").disabled = true;
+  const {error} = await client.from("reviews").insert({
+    plan_id:planId,
+    period_start:start,
+    period_end:end,
+    completed_count:completed,
+    incomplete_count:incomplete,
+    expected_minutes:expected,
+    actual_minutes:actual,
+    reflection:$("reviewReflection").value.trim(),
+    improvement,
+    next_plan:$("reviewNextPlan").value.trim()
+  });
+  $("saveReviewButton").disabled = false;
+  if (error) {
+    showReviewMessage("회고 저장 실패: "+error.message,true);
+    return;
+  }
+  showReviewMessage("회고와 다음 계획 개선점을 저장했습니다.");
+  $("reviewForm").reset();
+  await loadReviewHistory();
+});
+
+
+// 13. 최초 실행
+$("reviewStart").value = localDateString();
+$("reviewEnd").value = localDateString();
 loadPlans();
 </script>
 </body>
